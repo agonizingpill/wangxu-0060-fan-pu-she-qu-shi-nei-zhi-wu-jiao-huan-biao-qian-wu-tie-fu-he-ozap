@@ -21,6 +21,18 @@ docker compose down -v --remove-orphans
 
 每类至少 8 条样本，对叶片比例、相对厚度和边缘起伏做标准化后训练正则化二次判别模型 QDA，`reg_param=.2`。输出含三类概率、参考计数和训练 SHA-256。签更正时，最高概率类别必须等于独立见证来源且概率至少 0.70。此工具只处理虚构植物寄存标识。状态及类型枚举见迁移 010/020、`domain/origins.py` 和 `domain/board.py`。许可证见 LICENSE。
 
+## 参考叶样撤回与按盆复核
+
+每份参考样都登记采集人 `collector` 和采集时刻 `captured_at`。仓管可对叶样单做撤回（迁移 040、`domain/recalls.py`）：撤回只把样标记为 `recalled`，读数、采集人和时刻全部留档，不物理删除。QDA 只在 `status='active'` 的干净参考样上训练，活动样本集一变，训练 SHA-256 即变，旧规则下的判分作废——签更正时若评估的 `sample_hash` 与当前规则不符，会被 `coverage.validate` 拒绝并重跑比对。
+
+闭馆前从既有报警入口按盆号逐盆复核（`domain/reviews.py`），每盆给出唯一结论：
+
+- `POST /reference-recalls`（admin）按样号撤回一批问题参考样，`GET /shape-references?include_recalled=true` 可回读含撤回在内的全部留档。
+- `POST /pots/{pot}/review`（admin）从该盆现有报警回读：已签更正的盆保持原结论（沿用旧判分留档，不翻案）；未签的盆只采用干净参考样。
+- 可签依据不得含问题样：盆所属类别在干净参考样中不足 8 份，或最高概率类别与来源不符 / 概率低于 0.70，一律转复测 `retest` 并在 `retest_requests` 记录原因；否则记 `correction_signed`。
+- `POST /pots/{pot}/retest-retry`（operator/admin）处理重试补交：每盆只有一行 `retest_requests`，重复补交原地更新，不产生第二份处理记录；`pot_reviews` 对同盆同报警也只有一行，重复复核走 UPSERT。
+- `GET /pots/{pot}/reviews`、`GET /pot-reviews/{ident}`、`GET /reference-recalls/{recall}` 供逐盆回读复核结论、所用参考规则哈希与撤回明细。
+
 ## 目录结构
 
 ```text
